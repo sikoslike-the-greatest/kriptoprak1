@@ -62,7 +62,6 @@ class FrequencyResult(BaseModel):
     """Ответ с результатами частотного анализа."""
 
     frequencies: List[tuple]
-    index_of_coincidence: float
 
 
 def _wrap_crypto(fn, *args, **kwargs) -> CryptoResult:
@@ -142,7 +141,6 @@ class AnalysisPayload(BasePayload):
 
 @app.post("/analysis/frequency", response_model=FrequencyResult)
 def analyze_frequency(payload: AnalysisPayload) -> FrequencyResult:
-    """Вычислить частоты букв и индекс совпадений."""
+    """Вычислить частоты букв."""
     frequencies = analysis.letter_frequency(payload.text, payload.alphabet)
-    ioc = analysis.index_of_coincidence(payload.text, payload.alphabet)
-    return FrequencyResult(frequencies=frequencies, index_of_coincidence=ioc)
+    return FrequencyResult(frequencies=frequencies)

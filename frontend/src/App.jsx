@@ -556,9 +556,6 @@ function App() {
                     </div>
                   ))}
                 </div>
-                <div className="analysis-ioc">
-                  Index of Coincidence: {analysisData.index_of_coincidence.toFixed(4)}
-                </div>
               </div>
             )}
           </section>
