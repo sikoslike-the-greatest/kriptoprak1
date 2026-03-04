@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, Iterable, List, Sequence
+from typing import Dict, Iterable, List, Sequence, Tuple
 
 
 class CipherInputError(ValueError):
@@ -176,13 +176,29 @@ def affine_decrypt(text: str, alphabet: str, a: int, b: int) -> str:
 def _validate_affine_sequences(
     a_seq: Sequence[int], b_seq: Sequence[int], m: int
 ) -> None:
-    """Убедиться, что последовательности для рекуррентного шифра корректны."""
+    """Убедиться, что начальные ключи для рекуррентного шифра корректны."""
     if not a_seq or not b_seq:
         raise CipherInputError("Последовательности a_seq и b_seq не должны быть пустыми.")
-    if len(a_seq) != len(b_seq):
-        raise CipherInputError("Последовательности a_seq и b_seq должны совпадать по длине.")
+    if len(a_seq) != 2 or len(b_seq) != 2:
+        raise CipherInputError("Последовательности a_seq и b_seq должны содержать ровно 2 значения.")
     for idx, a_val in enumerate(a_seq):
         _validate_affine_params(a_val, b_seq[idx], m)
+
+
+def _generate_affine_keys(
+    a_seq: Sequence[int], b_seq: Sequence[int], m: int, length: int,
+) -> Tuple[List[int], List[int]]:
+    """Развернуть начальные ключи в полную последовательность.
+
+    ``a_n = (a_{n-2} * a_{n-1}) mod m``
+    ``b_n = (b_{n-1} + b_{n-2}) mod m``
+    """
+    a_keys = [a_seq[0], a_seq[1]]
+    b_keys = [b_seq[0], b_seq[1]]
+    for i in range(2, length):
+        a_keys.append((a_keys[i - 2] * a_keys[i - 1]) % m)
+        b_keys.append((b_keys[i - 1] + b_keys[i - 2]) % m)
+    return a_keys, b_keys
 
 
 def affine_recurrent_encrypt(
@@ -190,12 +206,13 @@ def affine_recurrent_encrypt(
 ) -> str:
     """Зашифровать текст рекуррентным аффинным шифром.
 
-    Ключи по позициям берутся циклично из заданных последовательностей.
+    Начальные ключи ``(a_0, b_0), (a_1, b_1)`` задают рекуррентную
+    последовательность, которая используется для шифрования каждого символа.
 
     :param text: Открытый текст.
     :param alphabet: Алфавит в порядке символов.
-    :param a_seq: Последовательность значений ``a`` (циклически).
-    :param b_seq: Последовательность значений ``b`` (циклически).
+    :param a_seq: Начальные значения ``a``.
+    :param b_seq: Начальные значения ``b``.
     :raises CipherInputError: При некорректных параметрах.
     :returns: Шифртекст.
     """
@@ -203,13 +220,16 @@ def affine_recurrent_encrypt(
     m = len(alphabet)
     _validate_affine_sequences(a_seq, b_seq, m)
     index = _build_index(alphabet)
+    a_keys, b_keys = _generate_affine_keys(a_seq, b_seq, m, len(text))
     result: List[str] = []
-    for pos, ch in enumerate(text):
+    key_pos = 0
+    for ch in text:
         if ch in index:
-            a = a_seq[pos % len(a_seq)]
-            b = b_seq[pos % len(b_seq)]
+            a = a_keys[key_pos % len(a_keys)]
+            b = b_keys[key_pos % len(b_keys)]
             y = (a * index[ch] + b) % m
             result.append(alphabet[y])
+            key_pos += 1
         else:
             result.append(ch)
     return "".join(result)
@@ -222,8 +242,8 @@ def affine_recurrent_decrypt(
 
     :param text: Шифртекст.
     :param alphabet: Алфавит в порядке символов.
-    :param a_seq: Последовательность значений ``a`` (циклически).
-    :param b_seq: Последовательность значений ``b`` (циклически).
+    :param a_seq: Начальные значения ``a``.
+    :param b_seq: Начальные значения ``b``.
     :raises CipherInputError: При некорректных параметрах.
     :returns: Открытый текст.
     """
@@ -231,14 +251,16 @@ def affine_recurrent_decrypt(
     m = len(alphabet)
     _validate_affine_sequences(a_seq, b_seq, m)
     index = _build_index(alphabet)
-    inverses = [_mod_inverse(a % m, m) for a in a_seq]
+    a_keys, b_keys = _generate_affine_keys(a_seq, b_seq, m, len(text))
     result: List[str] = []
-    for pos, ch in enumerate(text):
+    key_pos = 0
+    for ch in text:
         if ch in index:
-            a_inv = inverses[pos % len(inverses)]
-            b = b_seq[pos % len(b_seq)]
+            a_inv = _mod_inverse(a_keys[key_pos % len(a_keys)], m)
+            b = b_keys[key_pos % len(b_keys)]
             x = (a_inv * (index[ch] - b)) % m
             result.append(alphabet[x])
+            key_pos += 1
         else:
             result.append(ch)
     return "".join(result)
