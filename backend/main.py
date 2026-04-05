@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from typing import List
+from typing import List, Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError
 
-from . import analysis, ciphers, ciphers_hill
+from . import analysis, ciphers, ciphers_hill, ciphers_vigener
 
 
 DEFAULT_ALPHABET = "abcdefghijklmnopqrstuvwxyz"
@@ -65,6 +65,17 @@ class HillRecurrentPayload(BasePayload):
     key_matrix_2: List[List[int]] = Field(..., description="Вторая ключевая матрица n×n.")
 
 
+class VigenerePayload(BasePayload):
+    """Запрос для шифра Виженера."""
+
+    key: str = Field(..., description="Лозунг или один символ для самоключа.")
+    gamma_mode: Literal[
+        "repeating",
+        "autokey_plaintext",
+        "autokey_ciphertext",
+    ] = Field(..., description="Способ выработки гаммы.")
+
+
 class CryptoResult(BaseModel):
     """Ответ с результатом операции шифрования/дешифрования."""
 
@@ -82,7 +93,7 @@ def _wrap_crypto(fn, *args, **kwargs) -> CryptoResult:
     try:
         output = fn(*args, **kwargs)
         return CryptoResult(result=output)
-    except (ciphers.CipherInputError, ciphers_hill.CipherInputError, ValueError) as exc:
+    except (ciphers.CipherInputError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
@@ -185,6 +196,30 @@ def decrypt_hill_recurrent(payload: HillRecurrentPayload) -> CryptoResult:
         payload.alphabet,
         payload.key_matrix_1,
         payload.key_matrix_2,
+    )
+
+
+@app.post("/cipher/vigenere/encrypt", response_model=CryptoResult)
+def encrypt_vigenere(payload: VigenerePayload) -> CryptoResult:
+    """Шифрование шифром Виженера."""
+    return _wrap_crypto(
+        ciphers_vigener.vigenere_encrypt,
+        payload.text,
+        payload.alphabet,
+        payload.key,
+        payload.gamma_mode,
+    )
+
+
+@app.post("/cipher/vigenere/decrypt", response_model=CryptoResult)
+def decrypt_vigenere(payload: VigenerePayload) -> CryptoResult:
+    """Расшифрование шифра Виженера."""
+    return _wrap_crypto(
+        ciphers_vigener.vigenere_decrypt,
+        payload.text,
+        payload.alphabet,
+        payload.key,
+        payload.gamma_mode,
     )
 
 

@@ -98,6 +98,72 @@ const operationTemplates = [
     mode: 'decrypt',
     defaults: { alphabet: DEFAULT_ALPHABET, key_matrix_1: '3,3;2,5', key_matrix_2: '7,2;3,9' },
   },
+  {
+    id: 'op-vig-repeat-enc',
+    label: 'Виженер — лозунг — шифрование',
+    type: 'vigenere',
+    mode: 'encrypt',
+    defaults: {
+      alphabet: DEFAULT_ALPHABET,
+      key: 'key',
+      vigenere_gamma: 'repeating',
+    },
+  },
+  {
+    id: 'op-vig-repeat-dec',
+    label: 'Виженер — лозунг — расшифровка',
+    type: 'vigenere',
+    mode: 'decrypt',
+    defaults: {
+      alphabet: DEFAULT_ALPHABET,
+      key: 'key',
+      vigenere_gamma: 'repeating',
+    },
+  },
+  {
+    id: 'op-vig-ap-enc',
+    label: 'Виженер — самоключ (откр. текст) — шифрование',
+    type: 'vigenere',
+    mode: 'encrypt',
+    defaults: {
+      alphabet: DEFAULT_ALPHABET,
+      key: 'k',
+      vigenere_gamma: 'autokey_plaintext',
+    },
+  },
+  {
+    id: 'op-vig-ap-dec',
+    label: 'Виженер — самоключ (откр. текст) — расшифровка',
+    type: 'vigenere',
+    mode: 'decrypt',
+    defaults: {
+      alphabet: DEFAULT_ALPHABET,
+      key: 'k',
+      vigenere_gamma: 'autokey_plaintext',
+    },
+  },
+  {
+    id: 'op-vig-ac-enc',
+    label: 'Виженер — самоключ (шифртекст) — шифрование',
+    type: 'vigenere',
+    mode: 'encrypt',
+    defaults: {
+      alphabet: DEFAULT_ALPHABET,
+      key: 'k',
+      vigenere_gamma: 'autokey_ciphertext',
+    },
+  },
+  {
+    id: 'op-vig-ac-dec',
+    label: 'Виженер — самоключ (шифртекст) — расшифровка',
+    type: 'vigenere',
+    mode: 'decrypt',
+    defaults: {
+      alphabet: DEFAULT_ALPHABET,
+      key: 'k',
+      vigenere_gamma: 'autokey_ciphertext',
+    },
+  },
 ]
 
 function gcd(a, b) {
@@ -306,6 +372,20 @@ function RecipeStep({ step, onChange, onRemove }) {
           </div>
         </div>
       )}
+      {step.type === 'vigenere' && (
+        <div className="field">
+          <label>
+            {step.vigenere_gamma === 'repeating'
+              ? 'Лозунг (циклически повторяется)'
+              : 'Начальный символ самоключа'}
+          </label>
+          <input
+            value={step.key}
+            onChange={(e) => update('key', e.target.value)}
+            placeholder={step.vigenere_gamma === 'repeating' ? 'key' : 'k'}
+          />
+        </div>
+      )}
     </div>
   )
 }
@@ -394,6 +474,7 @@ function App() {
         key_matrix: defaults.key_matrix ?? '',
         key_matrix_1: defaults.key_matrix_1 ?? '',
         key_matrix_2: defaults.key_matrix_2 ?? '',
+        vigenere_gamma: defaults.vigenere_gamma ?? 'repeating',
       },
     ])
   }
@@ -451,6 +532,19 @@ function App() {
         return 'Элементы матриц должны быть целыми числами'
     }
 
+    if (step.type === 'vigenere') {
+      const g = step.vigenere_gamma ?? 'repeating'
+      if (g === 'repeating') {
+        if (!step.key) return 'Лозунг не должен быть пустым'
+        for (const ch of step.key) {
+          if (!alphabetSet.has(ch)) return `Символ лозунга «${ch}» должен входить в алфавит`
+        }
+      } else {
+        if (step.key.length !== 1) return 'Для самоключа укажите ровно один символ алфавита'
+        if (!alphabetSet.has(step.key[0])) return 'Символ ключа должен входить в алфавит'
+      }
+    }
+
     return null
   }
 
@@ -490,6 +584,17 @@ function App() {
           text,
           alphabet: step.alphabet,
           key_matrix: parseMatrix(step.key_matrix),
+        },
+      }
+    }
+    if (step.type === 'vigenere') {
+      return {
+        url: `/cipher/vigenere/${step.mode}`,
+        body: {
+          text,
+          alphabet: step.alphabet,
+          key: step.key,
+          gamma_mode: step.vigenere_gamma ?? 'repeating',
         },
       }
     }

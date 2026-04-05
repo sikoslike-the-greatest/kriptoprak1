@@ -1,6 +1,6 @@
 """Unit tests for cipher implementations."""
 
-from backend import ciphers
+from backend import ciphers, ciphers_vigener
 
 
 def test_simple_substitution_roundtrip():
@@ -45,3 +45,48 @@ def test_affine_invalid_key_raises():
     except ciphers.CipherInputError:
         return
     raise AssertionError("Expected CipherInputError for non-coprime key.")
+
+
+def test_vigenere_repeating_roundtrip():
+    alphabet = "abcdefghijklmnopqrstuvwxyz"
+    text = "attack at dawn"
+    key = "lemon"
+    c = ciphers_vigener.vigenere_encrypt(text, alphabet, key, "repeating")
+    p = ciphers_vigener.vigenere_decrypt(c, alphabet, key, "repeating")
+    assert p == text
+
+
+def test_vigenere_autokey_plain_roundtrip():
+    alphabet = "abcdefghijklmnopqrstuvwxyz"
+    text = "hello"
+    key = "k"
+    c = ciphers_vigener.vigenere_encrypt(text, alphabet, key, "autokey_plaintext")
+    p = ciphers_vigener.vigenere_decrypt(c, alphabet, key, "autokey_plaintext")
+    assert p == text
+
+
+def test_vigenere_autokey_cipher_roundtrip():
+    alphabet = "abcdefghijklmnopqrstuvwxyz"
+    text = "abc"
+    key = "x"
+    c = ciphers_vigener.vigenere_encrypt(text, alphabet, key, "autokey_ciphertext")
+    p = ciphers_vigener.vigenere_decrypt(c, alphabet, key, "autokey_ciphertext")
+    assert p == text
+
+
+def test_vigenere_repeating_known_vector():
+    """Hand check: a,b,c + key ab -> a,c,c for m=3 (0+0,1+1,2+0 mod 3)."""
+    alphabet = "abc"
+    plain = "abc"
+    key = "ab"
+    c = ciphers_vigener.vigenere_encrypt(plain, alphabet, key, "repeating")
+    assert c == "acc"
+    assert ciphers_vigener.vigenere_decrypt(c, alphabet, key, "repeating") == plain
+
+
+def test_vigenere_empty_keyword_raises():
+    try:
+        ciphers_vigener.vigenere_encrypt("a", "ab", "", "repeating")
+    except ciphers.CipherInputError:
+        return
+    raise AssertionError("Expected CipherInputError for empty keyword.")
