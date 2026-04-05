@@ -70,6 +70,34 @@ const operationTemplates = [
     mode: 'decrypt',
     defaults: { alphabet: DEFAULT_ALPHABET, a_seq: '5,7', b_seq: '8,3' },
   },
+  {
+    id: 'op-hill-encrypt',
+    label: 'Хилл — шифрование',
+    type: 'hill',
+    mode: 'encrypt',
+    defaults: { alphabet: DEFAULT_ALPHABET, key_matrix: '3,3;2,5' },
+  },
+  {
+    id: 'op-hill-decrypt',
+    label: 'Хилл — расшифровка',
+    type: 'hill',
+    mode: 'decrypt',
+    defaults: { alphabet: DEFAULT_ALPHABET, key_matrix: '3,3;2,5' },
+  },
+  {
+    id: 'op-hill-rec-encrypt',
+    label: 'Хилл рекуррентный — шифрование',
+    type: 'hill-recurrent',
+    mode: 'encrypt',
+    defaults: { alphabet: DEFAULT_ALPHABET, key_matrix_1: '3,3;2,5', key_matrix_2: '7,2;3,9' },
+  },
+  {
+    id: 'op-hill-rec-decrypt',
+    label: 'Хилл рекуррентный — расшифровка',
+    type: 'hill-recurrent',
+    mode: 'decrypt',
+    defaults: { alphabet: DEFAULT_ALPHABET, key_matrix_1: '3,3;2,5', key_matrix_2: '7,2;3,9' },
+  },
 ]
 
 function gcd(a, b) {
@@ -87,6 +115,31 @@ function parseSequence(value) {
     .map((item) => item.trim())
     .filter(Boolean)
     .map((item) => Number(item))
+}
+
+/** Нормализует типографские/Unicode разделители к ASCII (часто ломают вставку из PDF). */
+function normalizeMatrixSeparators(value) {
+  return value
+    .replace(/\u037E/g, ';') // «;» из PDF — Greek question mark
+    .replace(/\uFF1B/g, ';') // fullwidth ;
+    .replace(/\u061B/g, ';') // Arabic ;
+    .replace(/\uFF0C/g, ',') // fullwidth ,
+    .replace(/\u2013|\u2014/g, '-') // en/em dash в числах
+}
+
+function parseMatrix(value) {
+  const normalized = normalizeMatrixSeparators(value)
+  return normalized
+    .split(/[;\n]+/)
+    .map((row) =>
+      row
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((s) => Number(s))
+        .filter((n) => !Number.isNaN(n)),
+    )
+    .filter((row) => row.length > 0)
 }
 
 function OperationItem({ operation, onAdd }) {
@@ -223,6 +276,36 @@ function RecipeStep({ step, onChange, onRemove }) {
           </div>
         </div>
       )}
+      {step.type === 'hill' && (
+        <div className="field">
+          <label>Ключевая матрица (строки через ;)</label>
+          <input
+            value={step.key_matrix}
+            onChange={(e) => update('key_matrix', e.target.value)}
+            placeholder="3,3;2,5"
+          />
+        </div>
+      )}
+      {step.type === 'hill-recurrent' && (
+        <div className="field-grid">
+          <div className="field">
+            <label>Матрица K₁ (строки через ;)</label>
+            <input
+              value={step.key_matrix_1}
+              onChange={(e) => update('key_matrix_1', e.target.value)}
+              placeholder="3,3;2,5"
+            />
+          </div>
+          <div className="field">
+            <label>Матрица K₂ (строки через ;)</label>
+            <input
+              value={step.key_matrix_2}
+              onChange={(e) => update('key_matrix_2', e.target.value)}
+              placeholder="7,2;3,9"
+            />
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -255,6 +338,13 @@ function App() {
     () => Object.fromEntries(operationTemplates.map((op) => [op.id, op])),
     [],
   )
+
+  const [operationSearch, setOperationSearch] = useState('')
+  const filteredOperations = useMemo(() => {
+    const q = operationSearch.toLowerCase().trim()
+    if (!q) return operationTemplates
+    return operationTemplates.filter((op) => op.label.toLowerCase().includes(q))
+  }, [operationSearch])
 
   const [recipe, setRecipe] = useState([])
   const [inputText, setInputText] = useState('')
@@ -301,6 +391,9 @@ function App() {
         b: defaults.b ?? 8,
         a_seq: defaults.a_seq ?? '',
         b_seq: defaults.b_seq ?? '',
+        key_matrix: defaults.key_matrix ?? '',
+        key_matrix_1: defaults.key_matrix_1 ?? '',
+        key_matrix_2: defaults.key_matrix_2 ?? '',
       },
     ])
   }
@@ -337,6 +430,27 @@ function App() {
       if (aSeq.some((a) => gcd(a, m) !== 1)) return 'Каждое a_i должно быть взаимно просто с |алф|'
     }
 
+    if (step.type === 'hill') {
+      const mat = parseMatrix(step.key_matrix)
+      if (mat.length === 0) return 'Матрица не может быть пустой'
+      const n = mat.length
+      if (mat.some((row) => row.length !== n)) return 'Матрица должна быть квадратной'
+      if (!mat.flat().every(Number.isInteger)) return 'Элементы матрицы должны быть целыми числами'
+    }
+
+    if (step.type === 'hill-recurrent') {
+      const m1 = parseMatrix(step.key_matrix_1)
+      const m2 = parseMatrix(step.key_matrix_2)
+      if (m1.length === 0 || m2.length === 0) return 'Матрицы не могут быть пустыми'
+      const n1 = m1.length
+      const n2 = m2.length
+      if (n1 !== n2) return 'Размеры матриц должны совпадать'
+      if (m1.some((row) => row.length !== n1) || m2.some((row) => row.length !== n2))
+        return 'Матрицы должны быть квадратными'
+      if (!m1.flat().every(Number.isInteger) || !m2.flat().every(Number.isInteger))
+        return 'Элементы матриц должны быть целыми числами'
+    }
+
     return null
   }
 
@@ -358,13 +472,34 @@ function App() {
         },
       }
     }
+    if (step.type === 'affine-recurrent') {
+      return {
+        url: `/cipher/affine-recurrent/${step.mode}`,
+        body: {
+          text,
+          alphabet: step.alphabet,
+          a_seq: parseSequence(step.a_seq),
+          b_seq: parseSequence(step.b_seq),
+        },
+      }
+    }
+    if (step.type === 'hill') {
+      return {
+        url: `/cipher/hill/${step.mode}`,
+        body: {
+          text,
+          alphabet: step.alphabet,
+          key_matrix: parseMatrix(step.key_matrix),
+        },
+      }
+    }
     return {
-      url: `/cipher/affine-recurrent/${step.mode}`,
+      url: `/cipher/hill-recurrent/${step.mode}`,
       body: {
         text,
         alphabet: step.alphabet,
-        a_seq: parseSequence(step.a_seq),
-        b_seq: parseSequence(step.b_seq),
+        key_matrix_1: parseMatrix(step.key_matrix_1),
+        key_matrix_2: parseMatrix(step.key_matrix_2),
       },
     }
   }
@@ -488,8 +623,15 @@ function App() {
         <div className="layout">
           <section className="panel operations">
             <div className="panel-title">Операции</div>
+            <input
+              className="operations-search"
+              type="text"
+              placeholder="Поиск операции…"
+              value={operationSearch}
+              onChange={(e) => setOperationSearch(e.target.value)}
+            />
             <div className="operations-list">
-              {operationTemplates.map((op) => (
+              {filteredOperations.map((op) => (
                 <OperationItem
                   key={op.id}
                   operation={op}

@@ -54,6 +54,22 @@
   color: #1e293b;
 }
 
+.operations-search {
+  width: 100%;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s;
+  box-sizing: border-box;
+}
+
+.operations-search:focus {
+  border-color: #6366f1;
+}
+
 .operations-list {
   display: flex;
   flex-direction: column;

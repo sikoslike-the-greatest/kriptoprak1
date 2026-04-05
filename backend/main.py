@@ -8,7 +8,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, ValidationError
 
-from . import analysis, ciphers
+from . import analysis, ciphers, ciphers_hill
 
 
 DEFAULT_ALPHABET = "abcdefghijklmnopqrstuvwxyz"
@@ -52,6 +52,19 @@ class AffineRecurrentPayload(BasePayload):
     b_seq: List[int] = Field(..., description="Последовательность 'b', циклически.")
 
 
+class HillPayload(BasePayload):
+    """Запрос для шифра Хилла."""
+
+    key_matrix: List[List[int]] = Field(..., description="Ключевая матрица n×n.")
+
+
+class HillRecurrentPayload(BasePayload):
+    """Запрос для рекуррентного шифра Хилла."""
+
+    key_matrix_1: List[List[int]] = Field(..., description="Первая ключевая матрица n×n.")
+    key_matrix_2: List[List[int]] = Field(..., description="Вторая ключевая матрица n×n.")
+
+
 class CryptoResult(BaseModel):
     """Ответ с результатом операции шифрования/дешифрования."""
 
@@ -69,7 +82,7 @@ def _wrap_crypto(fn, *args, **kwargs) -> CryptoResult:
     try:
         output = fn(*args, **kwargs)
         return CryptoResult(result=output)
-    except (ciphers.CipherInputError, ValueError) as exc:
+    except (ciphers.CipherInputError, ciphers_hill.CipherInputError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
@@ -132,6 +145,46 @@ def decrypt_affine_recurrent(payload: AffineRecurrentPayload) -> CryptoResult:
         payload.alphabet,
         payload.a_seq,
         payload.b_seq,
+    )
+
+
+@app.post("/cipher/hill/encrypt", response_model=CryptoResult)
+def encrypt_hill(payload: HillPayload) -> CryptoResult:
+    """Шифрование шифром Хилла."""
+    return _wrap_crypto(
+        ciphers_hill.hill_encrypt, payload.text, payload.alphabet, payload.key_matrix
+    )
+
+
+@app.post("/cipher/hill/decrypt", response_model=CryptoResult)
+def decrypt_hill(payload: HillPayload) -> CryptoResult:
+    """Расшифрование шифра Хилла."""
+    return _wrap_crypto(
+        ciphers_hill.hill_decrypt, payload.text, payload.alphabet, payload.key_matrix
+    )
+
+
+@app.post("/cipher/hill-recurrent/encrypt", response_model=CryptoResult)
+def encrypt_hill_recurrent(payload: HillRecurrentPayload) -> CryptoResult:
+    """Шифрование рекуррентным шифром Хилла."""
+    return _wrap_crypto(
+        ciphers_hill.hill_recurrent_encrypt,
+        payload.text,
+        payload.alphabet,
+        payload.key_matrix_1,
+        payload.key_matrix_2,
+    )
+
+
+@app.post("/cipher/hill-recurrent/decrypt", response_model=CryptoResult)
+def decrypt_hill_recurrent(payload: HillRecurrentPayload) -> CryptoResult:
+    """Расшифрование рекуррентного шифра Хилла."""
+    return _wrap_crypto(
+        ciphers_hill.hill_recurrent_decrypt,
+        payload.text,
+        payload.alphabet,
+        payload.key_matrix_1,
+        payload.key_matrix_2,
     )
 
 
